@@ -24,6 +24,10 @@
     "#ai-chips button{font:inherit;font-size:.8rem;padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer}" +
     "#ai-form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--border)}" +
     "#ai-input{flex:1;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}" +
+    ".ai-confirm{align-self:flex-start;max-width:94%;border:1px solid var(--accent);border-radius:14px;padding:10px 12px;background:var(--surface);font-size:.9rem}" +
+    ".ai-confirm ul{margin:6px 0 10px;padding-left:18px}" +
+    ".ai-confirm button{font:inherit;padding:7px 14px;border-radius:9px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer;margin-right:8px}" +
+    ".ai-confirm button.go{background:var(--accent);border-color:var(--accent);color:var(--accent-text);font-weight:700}" +
     "#ai-note{font-size:.72rem;color:var(--muted);padding:0 12px 8px}";
   document.head.appendChild(st);
 
@@ -47,7 +51,7 @@
     log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
   }
 
-  ["How much did I spend this month?", "Where can I cut spending?", "Am I over budget anywhere?", "Which bills are still unpaid?"].forEach(function (q) {
+  ["How much did I spend this month?", "Where can I cut spending?", "Am I over budget anywhere?", "Which bills are still unpaid?", "Add expense: lunch 12"].forEach(function (q) {
     var b = document.createElement("button"); b.type = "button"; b.textContent = q;
     b.onclick = function () { send(q); };
     $c("ai-chips").appendChild(b);
@@ -55,7 +59,7 @@
 
   function openPanel() {
     panel.hidden = false; fab.hidden = true;
-    if (!log.children.length) add("bot", "Hi! Ask me anything about your spending, budget, bills or goals. I can only see a summary of your FinTrack data.");
+    if (!log.children.length) add("bot", "Hi! Ask me about your spending, budget, bills or goals, or tell me an expense to add (like \"coffee 4.50 yesterday\"). I can only see a summary of your FinTrack data.");
     $c("ai-input").focus();
   }
   function closePanel() { panel.hidden = true; fab.hidden = false; }
@@ -74,6 +78,7 @@
       var t = monthTotals(m);
       ctx.months[m] = { income: t.income, expenses: t.expenses, spentBudgetItems: t.budgetUsed, byCategory: t.byCategory, savedToSavings: t.saved, plannedBudget: budgets[m] || {} };
     });
+    ctx.expenseCategories = getExpenseCategories(); ctx.incomeCategories = INCOME_CATEGORIES;
     ctx.accounts = accounts.map(function (a) { return { name: a.name, type: a.kind, balance: a.balance }; });
     ctx.goals = goals.map(function (g) { return { name: g.name, target: g.target, saved: g.saved }; });
     ctx.bills = bills.map(function (b) { return { name: b.name, amount: b.amount, dueDay: b.day, paidThisMonth: !!(b.paid && b.paid[cur]) }; });
@@ -86,6 +91,36 @@
       .sort(function (a, b) { return b.date.localeCompare(a.date); }).slice(0, 60)
       .map(function (t) { return { date: t.date, type: t.type, amount: t.amount, category: t.category, note: String(t.description || "").slice(0, 40) }; });
     return ctx;
+  }
+
+  // ---------- Adding transactions (always asks first) ----------
+  function cleanTx(t) {
+    var type = t.type === "income" ? "income" : "expense", amount = Math.round(Number(t.amount) * 100) / 100;
+    if (!(amount > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(t.date || "")) return null;
+    var list = type === "income" ? INCOME_CATEGORIES : getExpenseCategories();
+    var cat = list.find(function (x) { return x.toLowerCase() === String(t.category || "").toLowerCase(); }) || "Other";
+    var acc = accounts.find(function (a) { return a.name.toLowerCase() === String(t.account || "").toLowerCase(); }) ||
+      accounts.find(function (a) { return a.id === ($c("account") && $c("account").value); }) || accounts[0];
+    return { type: type, amount: amount, category: cat, description: String(t.description || cat).trim().slice(0, 60) || cat, date: t.date, accountId: acc ? acc.id : "" };
+  }
+  function confirmAdd(raw) {
+    var items = raw.map(cleanTx).filter(Boolean);
+    if (!items.length) return;
+    var box = document.createElement("div"); box.className = "ai-confirm";
+    box.innerHTML = "<strong>Add " + (items.length > 1 ? items.length + " transactions" : "this transaction") + "?</strong><ul>" +
+      items.map(function (t) { return "<li>" + (t.type === "income" ? "Income" : "Expense") + " " + escapeHtml(formatMoney(t.amount)) + " · " + escapeHtml(t.category) + " · " + escapeHtml(t.description) + " · " + escapeHtml(t.date) + " · " + escapeHtml(accountName(t.accountId)) + "</li>"; }).join("") +
+      '</ul><button type="button" class="go">Add</button><button type="button" class="no">Cancel</button>';
+    box.querySelector(".go").onclick = function () {
+      items.forEach(function (t, i) {
+        var tx = Object.assign({ id: Date.now() + i }, t);
+        transactions.push(tx); applyEffect(tx, 1);
+      });
+      saveData(); render();
+      box.innerHTML = "✅ Added " + items.length + (items.length > 1 ? " transactions." : " transaction.");
+      showToast("Transaction saved");
+    };
+    box.querySelector(".no").onclick = function () { box.innerHTML = "Cancelled. Nothing was added."; };
+    log.appendChild(box); log.scrollTop = log.scrollHeight;
   }
 
   // ---------- Sending ----------
@@ -109,6 +144,7 @@
       if (!res.ok) throw new Error(data.error || "The assistant is unavailable right now.");
       wait.innerHTML = html(data.reply || "I could not come up with an answer.");
       history.push({ role: "model", text: data.reply || "" });
+      if (data.transactions && data.transactions.length) confirmAdd(data.transactions);
     } catch (e) {
       wait.innerHTML = html(e && e.message ? e.message : "Could not reach the assistant. Check your connection.");
       history.pop();
