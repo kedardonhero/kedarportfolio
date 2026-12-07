@@ -1099,6 +1099,36 @@ html.theme-anim *::after {
 .expCard p:last-child { margin: 0; color: var(--muted); font-size: 0.97rem; }
 .expCard p:last-child a { color: var(--accent-text); font-weight: 600; }
 
+/* certification card: certificate preview beside the details */
+.certCard {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: clamp(20px, 4vw, 44px);
+  align-items: center;
+  padding: clamp(18px, 3vw, 28px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+.certThumb { display: block; border-radius: 12px; }
+.certThumb img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.08);
+  transition: box-shadow 0.25s ease;
+}
+.certThumb:hover img { box-shadow: 0 14px 38px rgb(var(--accent-rgb) / 0.22); }
+.certThumb:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.certBody h3 { font-size: 1.35rem; margin-bottom: 6px; }
+.certBody > p:not(.expWho):not(.expWhen) { color: var(--muted); }
+.certActions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+@media (max-width: 767.98px) {
+  .certCard { grid-template-columns: 1fr; }
+}
+
 /* testimonials: two cards on desktop, with a one-line relationship under each name */
 @media (min-width: 992px) {
   .sayTrack.cols2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 840px; margin-inline: auto; }
